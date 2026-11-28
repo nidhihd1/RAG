@@ -1,0 +1,7 @@
+Brute Force (T1110)
+
+Brute force is a technique where an attacker repeatedly guesses passwords to get into an account. It comes in several forms. Password guessing tries many passwords against one account. Password spraying tries one or two common passwords, such as "Winter2024!", against many accounts so that no single account locks out. Credential stuffing takes username and password pairs leaked from other breaches and tries them on a new service, hoping people reused passwords.
+
+How it shows up in logs: a large number of failed login events from one source IP or against one username in a short time, often followed by a single successful login. Spraying looks different, with one failure each across hundreds of usernames from the same IP. Attacks often run at night or outside normal working hours.
+
+Mitigation and response: enforce multi-factor authentication, set account lockout or throttling rules, require long unique passwords, and block known malicious IPs. If a successful login follows a burst of failures, treat the account as compromised: reset the password, revoke active sessions, and review what the account accessed after the login.

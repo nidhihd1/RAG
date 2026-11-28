@@ -1,0 +1,9 @@
+Data Encrypted for Impact (T1486) - Ransomware
+
+In this technique an attacker encrypts files on a victim's systems so they cannot be used, then demands payment for the key. Modern ransomware groups often steal data before encrypting it, so they can also threaten to publish it. This is called double extortion. Many attacks also delete backups and shadow copies first to make recovery harder.
+
+Typical signs: a sudden spike in file modification activity, many files renamed with a new extension, a ransom note file appearing in many folders, commands that delete volume shadow copies or disable recovery features, security tools being turned off, and unusual use of administrative tools across many machines at once.
+
+Containment steps: immediately isolate affected machines from the network to stop the spread, disable compromised accounts, and do not power off machines if memory evidence may be needed. Identify the entry point, such as phishing or an exposed remote service. Restore from clean offline backups rather than paying, and confirm the attacker no longer has access before bringing systems back.
+
+Prevention: keep offline and tested backups, patch exposed services, use multi-factor authentication, and segment the network so one infected machine cannot reach everything.

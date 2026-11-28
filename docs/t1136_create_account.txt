@@ -1,0 +1,7 @@
+Create Account (T1136)
+
+After gaining access, attackers often create a new account so they can come back later even if the original entry point is closed. This is a persistence technique. The new account can be a local account on a single machine, a domain account in a directory service, or a cloud account in a service such as an email or cloud platform tenant. Attackers frequently give the account a harmless-looking name resembling a service or support user, and add it to an administrators group.
+
+Signs in logs: an account creation event outside of a normal change window, a new account created by a user who does not normally manage accounts, a new account immediately added to a privileged group, or a first login from the same source address that was involved in earlier suspicious activity.
+
+Mitigation and response: restrict who can create accounts, require approval for privileged group changes, and alert on account creation and group membership changes. When a rogue account is found, disable it, record who created it and when, and search for other accounts or persistence mechanisms created in the same time window, since attackers rarely rely on only one.

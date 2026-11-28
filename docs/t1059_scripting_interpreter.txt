@@ -1,0 +1,9 @@
+Command and Scripting Interpreter (T1059)
+
+Attackers use built-in command shells and scripting languages to run commands on a compromised machine. Examples include PowerShell and the Windows command prompt, Unix shells such as bash, and languages like Python or JavaScript. Because these tools are already installed and used by administrators, malicious use blends in with normal activity.
+
+Common attacker behavior: running a short command that downloads and executes a payload from the internet, using encoded or obfuscated commands to hide intent, running scripts directly in memory without writing files to disk, and using a shell to explore the system, list users, and move to other machines.
+
+What to look for: PowerShell launched by an office application or a web browser, very long or base64-encoded command lines, scripts run by users who never normally use a shell, and shells started by web server processes, which can indicate a web shell.
+
+Mitigation and response: enable detailed script logging, restrict script execution to approved users and signed scripts, and use application control. When suspicious execution is found, capture the full command line, identify the parent process that started it, isolate the host, and check what network connections it made afterward.

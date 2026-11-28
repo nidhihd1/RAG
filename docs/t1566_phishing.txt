@@ -1,0 +1,7 @@
+Phishing (T1566)
+
+Phishing is the use of deceptive messages to trick people into giving up credentials or running malicious content. It is one of the most common ways attackers get their first foothold. There are three main variants. Attachment phishing sends a file, such as a document with a malicious macro, that runs code when opened. Link phishing sends a URL that leads to a fake login page or a malware download. Spearphishing is targeted: the attacker researches a specific person or team and writes a convincing message tailored to them.
+
+Indicators: sender domains that closely resemble a real one, urgent language about account suspension or payments, mismatched link destinations, unexpected attachments, and replies that arrive from a legitimate-looking but slightly different address. In logs, a user clicking a link followed by a login attempt from a new location is a warning sign.
+
+Mitigation and response: email filtering, user awareness training, disabling macros from the internet, and multi-factor authentication to limit the value of stolen passwords. If a user reports clicking a link or opening an attachment, reset their credentials, isolate their device, search for the same message in other mailboxes, and block the sender and any malicious domains.

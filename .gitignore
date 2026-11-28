@@ -1,0 +1,16 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environment
+venv/
+.venv/
+
+# Generated embedding index
+index/
+
+# Environment variables and secrets
+.env
+
+# IDE settings
+.vscode/

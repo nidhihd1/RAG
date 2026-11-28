@@ -1,0 +1,9 @@
+Remote Services (T1021)
+
+Remote services are legitimate tools for logging in to other machines, such as remote desktop, SSH, and Windows file sharing. Attackers use them for lateral movement: after compromising one machine, they use stolen credentials to hop to others, moving closer to valuable systems such as domain controllers and databases.
+
+Typical patterns: a workstation suddenly connecting to many other machines over remote desktop or SSH, administrator logins to servers from machines that never normally manage them, remote logins late at night, and a chain of logins where each new host is used to reach the next one.
+
+Detection ideas: build a baseline of which machines normally connect to which, and alert on new connections between systems. Watch for one account authenticating to an unusually large number of hosts in a short time.
+
+Mitigation and response: do not expose remote desktop or SSH directly to the internet, require multi-factor authentication for remote access, limit which machines may connect to which, and use separate administrator accounts. If lateral movement is suspected, map every host the account touched, isolate them, and reset the credentials that were used.

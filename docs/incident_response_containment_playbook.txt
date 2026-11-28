@@ -1,0 +1,11 @@
+Incident Response Playbook - Containment and Investigation
+
+When a security alert looks real, work through the incident in clear phases. First, confirm the alert: check the underlying events, rule out a false positive such as a scheduled scan or a user traveling, and decide on severity based on which systems and data are involved.
+
+Second, contain the damage. Isolate affected machines from the network rather than switching them off, so memory and running processes are preserved for investigation. Disable or reset compromised accounts and revoke their active sessions. Block malicious IP addresses and domains at the firewall. Act quickly, but record every action and the time it was taken.
+
+Third, investigate and scope. Build a timeline of events: the first suspicious login, what the attacker ran, which accounts and machines were touched, and whether data left the network. Look for persistence, such as new accounts or scheduled tasks, because removing only the visible problem lets the attacker return.
+
+Fourth, eradicate and recover. Remove the attacker's access and tools, patch the entry point, restore systems from known clean backups, and monitor closely after bringing them back.
+
+Finally, review what happened. Write down the timeline, the root cause, what worked, and what to improve in detection and response.

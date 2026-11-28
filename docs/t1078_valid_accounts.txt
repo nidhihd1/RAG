@@ -1,0 +1,9 @@
+Valid Accounts (T1078)
+
+Valid accounts means an attacker logs in with real credentials they have obtained, rather than breaking in through a software flaw. The credentials may be stolen through phishing, bought from criminal markets, found in leaked data, or taken from another compromised system. This technique is hard to catch because the activity looks like a normal user signing in.
+
+The accounts involved can be regular user accounts, administrator accounts, service accounts used by applications, or default accounts that were never disabled. Attackers value accounts that are rarely monitored, such as old service accounts with broad permissions.
+
+Signs to look for: logins from unusual countries or at unusual hours, a user signing in from two distant locations within minutes, a service account used interactively, or an account suddenly accessing systems it never touched before.
+
+Mitigation and response: use multi-factor authentication, apply least privilege so accounts only reach what they need, rotate and monitor service account credentials, and disable unused accounts. During an incident, disable the account, force a password reset, and trace every system it authenticated to.

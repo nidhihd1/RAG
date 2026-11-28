@@ -1,0 +1,9 @@
+Exfiltration Over Alternative Protocol (T1048)
+
+Exfiltration is the theft of data from a victim's network. In this technique the attacker sends data out using a protocol other than the main command channel, such as DNS, FTP, or an encrypted channel to an unusual destination. The aim is to avoid the monitoring that watches the more common paths.
+
+Signs of exfiltration: unusually large outbound transfers, especially at night, repeated connections to a rare external address, large numbers of DNS requests with long or random-looking names, which can indicate data hidden inside DNS queries, and data being compressed or staged into large archive files shortly before the transfer.
+
+Detection ideas: baseline normal outbound volume per host, alert when a host sends far more data than usual, and monitor DNS for abnormal query length and volume. Correlate with earlier activity, since exfiltration usually follows credential theft and file collection.
+
+Mitigation and response: restrict outbound traffic to approved destinations, inspect and log DNS, and use data loss prevention tools on sensitive data. If exfiltration is suspected, block the destination, preserve network logs, determine which data was accessed, and assess whether breach notification is required.

@@ -1,0 +1,9 @@
+Scheduled Task/Job (T1053)
+
+Operating systems can run programs automatically at set times, using scheduled tasks on Windows or cron jobs on Linux. Attackers abuse this to keep their access after a reboot, to run malicious code on a regular schedule, or to start a program at a specific moment. Because scheduled tasks are normal system features, a malicious one can sit unnoticed for months.
+
+Indicators: a new scheduled task created shortly after a suspicious login, tasks with random-looking names, tasks that run scripts from temporary or user-writable folders, tasks set to run as a high-privilege account, and tasks created remotely on another machine.
+
+What to check during an investigation: list all scheduled tasks and cron entries, compare them against a known-good baseline, and look at the creation time and the account that created each one. Review what program or script each task runs and whether that file is signed or recognized.
+
+Mitigation and response: limit who can create scheduled tasks, monitor task creation events, and alert on tasks that launch from unusual locations. Remove malicious tasks only after copying the evidence, then look for other persistence methods the attacker may have installed alongside it.
