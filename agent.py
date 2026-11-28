@@ -1,15 +1,24 @@
 """Phase 3: an agent that answers security questions using the MCP server's tools.
 
+Works with any OpenAI-compatible chat API, including FREE options:
+  - Google Gemini (free tier via Google AI Studio)  <- default
+  - Ollama (runs a model on your own computer)
+
 Setup:
-    pip install anthropic "mcp<2"
-    PowerShell:  $env:ANTHROPIC_API_KEY="your-key-here"
+    pip install openai "mcp<2"
 
-Usage:
-    python agent.py "How do attackers guess passwords?"   # one question
-    python agent.py                                       # interactive mode
+Gemini (PowerShell):
+    $env:GEMINI_API_KEY="your-key-here"
+    python agent.py "How do attackers guess passwords?"
 
-How it works (the agent loop):
-    1. Start server.py as a subprocess and connect to it as an MCP client.
+Ollama (PowerShell), after installing Ollama and running `ollama pull qwen2.5`:
+    $env:LLM_BASE_URL="http://localhost:11434/v1"
+    $env:LLM_API_KEY="ollama"
+    $env:LLM_MODEL="qwen2.5"
+    python agent.py "How do attackers guess passwords?"
+
+The agent loop:
+    1. Start server.py and connect to it as an MCP client.
     2. Ask the server which tools it has.
     3. Send the question + tool list to the LLM.
     4. If the LLM asks for a tool, run it through MCP and send the result back.
@@ -22,34 +31,48 @@ import os
 import sys
 from pathlib import Path
 
-from anthropic import AsyncAnthropic
+import openai
+from openai import AsyncOpenAI
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-MODEL = os.environ.get("AGENT_MODEL", "claude-sonnet-5-5")  # e.g. claude-haiku-5-5 is cheaper
+BASE_URL = os.environ.get("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+API_KEY = os.environ.get("LLM_API_KEY") or os.environ.get("GEMINI_API_KEY")
+MODEL = os.environ.get("LLM_MODEL", "gemini-3.6-flash")  # check AI Studio for current names
 MAX_STEPS = 6  # guardrail: the loop can never run forever
 
-SYSTEM_PROMPT = """You are a security analyst assistant.
-Use the search_playbooks tool to look things up before answering questions about
-attack techniques, detection, mitigation or incident response.
+SYSTEM_PROMPT = """You are a security analyst assistant. You have these tools:
+- query_events(host): recent security events recorded for one host.
+- lookup_ip_reputation(ip): reputation of one IP address.
+- search_playbooks(query): knowledge base on attack techniques, detection,
+  mitigation and incident response. It has nothing about specific hosts or IPs.
+
+To judge whether a host is compromised: first get its events, then check any
+suspicious IP addresses, then search the playbooks for what the pattern means
+and what to do about it.
 
 Rules:
 - Ground every claim in tool results. Do not add facts from memory that the
   results do not support.
-- Cite the source file name (for example t1110_brute_force.txt) for each point.
-- If the results do not contain the answer, say so plainly instead of guessing.
-- You may search more than once with different queries if the first results are weak."""
+- Cite evidence: event timestamps for host facts, source file names (for example
+  t1110_brute_force.txt) for playbook facts.
+- Do not claim more certainty than the evidence supports. If the evidence is
+  missing or mixed, say so plainly.
+- You may call tools several times with different inputs if results are weak."""
 
 SERVER_PATH = Path(__file__).parent / "server.py"
 
 
-def to_anthropic_tools(mcp_tools):
-    """Convert MCP tool definitions into the format the Anthropic API expects."""
+def to_openai_tools(mcp_tools):
+    """Convert MCP tool definitions into the OpenAI-style 'function' format."""
     return [
         {
-            "name": t.name,
-            "description": t.description or "",
-            "input_schema": t.inputSchema,
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description or "",
+                "parameters": t.inputSchema,
+            },
         }
         for t in mcp_tools
     ]
@@ -61,67 +84,75 @@ def result_text(result):
     return "\n".join(parts)
 
 
+async def chat(llm, messages, tools):
+    """Call the LLM, retrying a few times if the free tier rate-limits us."""
+    for attempt in range(4):
+        try:
+            return await llm.chat.completions.create(
+                model=MODEL, messages=messages, tools=tools, tool_choice="auto"
+            )
+        except openai.RateLimitError:
+            wait = 20 * (attempt + 1)
+            print(f"  (rate limited, waiting {wait}s...)")
+            await asyncio.sleep(wait)
+    raise RuntimeError("Still rate limited after several retries. Try again in a minute.")
+
+
 async def ask(question, session, tools, llm):
     """Run the agent loop for one question. Returns (answer, tool_calls)."""
-    messages = [{"role": "user", "content": question}]
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": question},
+    ]
     tool_calls = []  # kept so we can evaluate tool selection later
 
     for step in range(1, MAX_STEPS + 1):
-        response = await llm.messages.create(
-            model=MODEL,
-            max_tokens=1500,
-            system=SYSTEM_PROMPT,
-            tools=tools,
-            messages=messages,
-        )
-        messages.append({"role": "assistant", "content": response.content})
+        response = await chat(llm, messages, tools)
+        msg = response.choices[0].message
+        # model_dump keeps any extra fields the provider needs echoed back
+        messages.append(msg.model_dump(exclude_none=True))
 
         # No tool requested -> the model has written its final answer.
-        if response.stop_reason != "tool_use":
-            answer = "".join(b.text for b in response.content if b.type == "text")
-            return answer, tool_calls
+        if not msg.tool_calls:
+            return msg.content or "", tool_calls
 
         # Otherwise run every tool the model asked for and send results back.
-        tool_results = []
-        for block in response.content:
-            if block.type != "tool_use":
-                continue
-            print(f"  [step {step}] tool call: {block.name}({json.dumps(block.input)})")
-            tool_calls.append({"name": block.name, "arguments": block.input})
+        for tc in msg.tool_calls:
             try:
-                result = await session.call_tool(block.name, block.input)
-                content, is_error = result_text(result), bool(result.isError)
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            print(f"  [step {step}] tool call: {tc.function.name}({json.dumps(args)})")
+            tool_calls.append({"name": tc.function.name, "arguments": args})
+            try:
+                result = await session.call_tool(tc.function.name, args)
+                content = result_text(result)
+                if result.isError:
+                    content = f"Tool error: {content}"
             except Exception as e:  # a failing tool should not crash the agent
-                content, is_error = f"Tool failed: {e}", True
-            tool_results.append({
-                "type": "tool_result",
-                "tool_use_id": block.id,
-                "content": content,
-                "is_error": is_error,
-            })
-        messages.append({"role": "user", "content": tool_results})
+                content = f"Tool failed: {e}"
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": content})
 
     return f"Stopped after {MAX_STEPS} steps without a final answer.", tool_calls
 
 
 async def main():
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        sys.exit("ANTHROPIC_API_KEY is not set. In PowerShell:\n"
-                 '  $env:ANTHROPIC_API_KEY="your-key-here"')
+    if not API_KEY:
+        sys.exit("No API key found. In PowerShell:\n"
+                 '  $env:GEMINI_API_KEY="your-key-here"\n'
+                 "(or set LLM_API_KEY / LLM_BASE_URL / LLM_MODEL for another provider)")
 
-    llm = AsyncAnthropic()
+    llm = AsyncOpenAI(api_key=API_KEY, base_url=BASE_URL)
     params = StdioServerParameters(command=sys.executable, args=[str(SERVER_PATH)])
 
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            tools = to_anthropic_tools((await session.list_tools()).tools)
-            print(f"Connected. Tools available: {[t['name'] for t in tools]}\n")
+            tools = to_openai_tools((await session.list_tools()).tools)
+            print(f"Connected. Model: {MODEL}. "
+                  f"Tools available: {[t['function']['name'] for t in tools]}\n")
 
-            if len(sys.argv) > 1:
-                questions = [" ".join(sys.argv[1:])]
-            else:
-                questions = None  # interactive mode
+            questions = [" ".join(sys.argv[1:])] if len(sys.argv) > 1 else None
 
             while True:
                 if questions is not None:
