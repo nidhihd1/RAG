@@ -85,17 +85,24 @@ def result_text(result):
 
 
 async def chat(llm, messages, tools):
-    """Call the LLM, retrying a few times if the free tier rate-limits us."""
-    for attempt in range(4):
+    """Call the LLM, retrying if the provider is rate-limiting or temporarily
+    overloaded (HTTP 429 / 5xx errors are common on free tiers)."""
+    delays = [5, 10, 20, 40, 60]
+    for attempt, wait in enumerate(delays + [None]):
         try:
             return await llm.chat.completions.create(
                 model=MODEL, messages=messages, tools=tools, tool_choice="auto"
             )
-        except openai.RateLimitError:
-            wait = 20 * (attempt + 1)
-            print(f"  (rate limited, waiting {wait}s...)")
+        except (openai.RateLimitError, openai.InternalServerError,
+                openai.APIConnectionError, openai.APITimeoutError) as e:
+            if wait is None:
+                raise RuntimeError(
+                    f"The model API kept failing ({type(e).__name__}). "
+                    "Try again in a few minutes, or set a different model with "
+                    '$env:LLM_MODEL="..."'
+                ) from e
+            print(f"  ({type(e).__name__}, retrying in {wait}s... attempt {attempt + 1})")
             await asyncio.sleep(wait)
-    raise RuntimeError("Still rate limited after several retries. Try again in a minute.")
 
 
 async def ask(question, session, tools, llm):
