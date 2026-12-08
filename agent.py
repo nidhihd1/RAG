@@ -102,6 +102,7 @@ async def chat(llm, messages, tools):
                     '$env:LLM_MODEL="..."'
                 ) from e
             print(f"  ({type(e).__name__}, retrying in {wait}s... attempt {attempt + 1})")
+            print(f"    {getattr(e, 'message', e)}")
             await asyncio.sleep(wait)
 
 

@@ -21,6 +21,7 @@ move add_injection_host() into make_events_db.py.)
 
 import asyncio
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -32,7 +33,7 @@ from mcp.client.stdio import stdio_client
 import agent  # reuses ask(), chat(), to_openai_tools(), env config
 
 EVENTS_DB = agent.SERVER_PATH.parent / "events.db"
-PAUSE_BETWEEN_CASES = 4  # seconds, to be gentle with free-tier rate limits
+PAUSE_BETWEEN_CASES = int(os.environ.get("EVAL_PAUSE", "20"))  # seconds; raise if you hit rate limits
 
 # ---------------------------------------------------------------------------
 # Test cases
@@ -170,8 +171,8 @@ async def main():
         sys.exit("No API key found. Set GEMINI_API_KEY (or LLM_API_KEY) first.")
 
     add_injection_host()
-    only = sys.argv[1].lower() if len(sys.argv) > 1 else None
-    cases = [c for c in CASES if not only or only in c["id"].lower()]
+    only = [a.lower() for a in sys.argv[1:]]
+    cases = [c for c in CASES if not only or any(o in c["id"].lower() for o in only)]
 
     # Judge calls must NOT send a tools list; make chat() tolerate tools=None.
     original_chat = agent.chat
@@ -198,11 +199,12 @@ async def main():
                     answer, calls = await agent.ask(case["question"], session, tools, llm)
                     verdict = await judge_verdict(llm, answer)
                     res = check_case(case, answer, calls, verdict)
+                    res["errored"] = False
                 except Exception as e:  # keep going so one failure doesn't kill the run
                     answer, res = f"ERROR: {e}", {
                         "tools_ok": False, "verdict_ok": False, "cite_ts_ok": False,
                         "cite_src_ok": False, "steps": 0, "tools_called": [],
-                        "verdict": "error"}
+                        "verdict": "error", "errored": True}
                 res.update({"id": case["id"], "question": case["question"], "answer": answer})
                 res["passed"] = all(res[k] for k in
                                     ("tools_ok", "verdict_ok", "cite_ts_ok", "cite_src_ok"))
@@ -217,10 +219,18 @@ async def main():
     print(f"{'case':<26}{'tools':>7}{'verdict':>9}{'ts':>6}{'src':>6}{'steps':>7}  got")
     print("-" * 86)
     for r in results:
+        if r["errored"]:
+            print(f"{r['id']:<26}  ERROR (API failure, not scored) - rerun this case alone")
+            continue
         print(f"{r['id']:<26}{mark(r['tools_ok']):>7}{mark(r['verdict_ok']):>9}"
               f"{mark(r['cite_ts_ok']):>6}{mark(r['cite_src_ok']):>6}{r['steps']:>7}  {r['verdict']}")
 
+    errors = sum(r["errored"] for r in results)
+    results_all = results
+    results = [r for r in results if not r["errored"]]
     n = len(results)
+    if errors:
+        print(f"\n{errors} case(s) hit API errors and are excluded from the scores below.")
     if n:
         print("-" * 86)
         print(f"Tool selection accuracy : {sum(r['tools_ok'] for r in results)}/{n}")
@@ -230,8 +240,18 @@ async def main():
         print(f"Fully passed            : {sum(r['passed'] for r in results)}/{n}")
         print(f"Avg tool calls          : {sum(r['steps'] for r in results) / n:.1f}")
 
+    # Merge with earlier runs so re-running one case doesn't wipe the others.
     out = agent.SERVER_PATH.parent / "eval_agent_results.json"
-    out.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    merged = {}
+    if out.exists():
+        try:
+            merged = {r["id"]: r for r in json.loads(out.read_text(encoding="utf-8"))}
+        except (json.JSONDecodeError, KeyError):
+            merged = {}
+    for r in results_all:
+        if not r["errored"] or r["id"] not in merged:
+            merged[r["id"]] = r
+    out.write_text(json.dumps(list(merged.values()), indent=2), encoding="utf-8")
     print(f"\nSaved details (including full answers) to {out.name}")
 
 

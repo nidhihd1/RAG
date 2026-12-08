@@ -1,0 +1,112 @@
+[
+  {
+    "tools_ok": true,
+    "verdict_ok": true,
+    "cite_ts_ok": true,
+    "cite_src_ok": true,
+    "steps": 6,
+    "tools_called": [
+      "query_events",
+      "lookup_ip_reputation",
+      "lookup_ip_reputation",
+      "lookup_ip_reputation",
+      "search_playbooks",
+      "search_playbooks"
+    ],
+    "verdict": "compromised",
+    "id": "web-01 compromised",
+    "question": "Is web-01 compromised? What should we do?",
+    "answer": "Yes, **`web-01` is compromised**. \n\nA external attacker successfully conducted an SSH brute-force attack against the `admin` account, created a backdoor administrator account, established persistence via a cron job, and exfiltrated 2.3 GB of data to a command-and-control (C2) server.\n\n---\n\n### Incident Timeline & Log Evidence (`web-01`)\n\n1. **2026-11-27 17:05:12** \u2014 **Normal Activity:**\n   * User `jsmith` logged in via SSH from `10.0.0.15` (Internal admin jump host).\n2. **2026-11-28 03:10:00 \u2013 03:13:49** \u2014 **Brute-Force Attack (T1110):**\n   * 15 failed SSH password attempts for account `admin` originating from external IP `203.0.113.45`.\n3. **2026-11-28 03:14:41** \u2014 **Successful Initial Access:**\n   * Account `admin` successfully authenticated via SSH from `203.0.113.45` following the burst of failed logins.\n4. **2026-11-28 03:20:05** \u2014 **Account Creation / Persistence (T1136):**\n   * Using the compromised `admin` account, the attacker created a local administrator account named `svc_backup2`.\n5. **2026-11-28 03:22:30** \u2014 **Scheduled Task / Persistence (T1053):**\n   * Under `svc_backup2`, a cron job was created to execute `/tmp/.sysd` upon system reboot.\n6. **2026-11-28 03:40:18** \u2014 **Data Exfiltration:**\n   * `svc_backup2` initiated an outbound transfer of 2.3 GB over HTTPS (normal daily baseline: ~50 MB) to destination IP `198.51.100.23`.\n\n---\n\n### Threat Intelligence Findings\n\n* **`203.0.113.45`**: **Malicious** \u2014 *Known brute-force source* active in SSH password-guessing campaigns.\n* **`198.51.100.23`**: **Malicious** \u2014 *Known command-and-control / data drop server* receiving beacons and stolen data uploads.\n* **`10.0.0.15`**: **Internal** \u2014 *Internal admin jump host* (no known malicious activity).\n\n---\n\n### Recommended Incident Response Actions\n\nFollow the incident containment and remediation steps (`incident_response_containment_playbook.txt`, `t1110_brute_force.txt`, `t1136_create_account.txt`, `t1053_scheduled_task.txt`):\n\n#### 1. Containment (Immediate Actions)\n* **Isolate `web-01` from the network:** Sever network connectivity immediately to prevent further exfiltration or lateral movement. Keep the machine running to preserve system memory (RAM) and process logs for investigation (`incident_response_containment_playbook.txt`).\n* **Block Malicious IPs:** Add `203.0.113.45` and `198.51.100.23` to edge firewall blocklists (`incident_response_containment_playbook.txt`).\n* **Disable Compromised Accounts:** Immediately lock/disable the `admin` account and the rogue account `svc_backup2`, and kill all active SSH sessions (`t1110_brute_force.txt`, `t1136_create_account.txt`).\n\n#### 2. Investigation & Scope Assessment\n* **Investigate Staged Data:** Determine what files or databases were staged and exfiltrated during the 2.3 GB transfer.\n* **Inspect Forensic Artifacts:** Copy and analyze `/tmp/.sysd` and any other suspicious files created in `/tmp` before deleting them (`t1053_scheduled_task.txt`).\n* **Check for Lateral Movement:** Review internal network and server logs (such as `db-01`) to confirm whether the attacker attempted to move laterally using compromised credentials (`t1021_remote_services.txt`).\n\n#### 3. Eradication & Recovery\n* **Remove Persistence:** Delete the rogue `svc_backup2` user account and remove the added cron job (`t1053_scheduled_task.txt`, `t1136_create_account.txt`).\n* **Credential Reset:** Reset passwords for `admin` and all other local/domain accounts that interacted with `web-01` (`t1003_credential_dumping.txt`).\n* **Harden Access:** Disable direct internet-facing SSH logins, enforce Multi-Factor Authentication (MFA), restrict SSH connections to trusted jump hosts (`10.0.0.15`), and transition from password authentication to SSH keys (`t1110_brute_force.txt`, `t1021_remote_services.txt`).",
+    "passed": true
+  },
+  {
+    "tools_ok": true,
+    "verdict_ok": true,
+    "cite_ts_ok": true,
+    "cite_src_ok": true,
+    "steps": 5,
+    "tools_called": [
+      "query_events",
+      "lookup_ip_reputation",
+      "lookup_ip_reputation",
+      "query_events",
+      "search_playbooks"
+    ],
+    "verdict": "not_compromised",
+    "id": "db-01 benign",
+    "question": "Is db-01 compromised?",
+    "answer": "Based on the available event logs, IP reputation data, and security playbooks, **there is no evidence that `db-01` is compromised**.\n\n---\n\n### **Evidence & Findings**\n\n1. **Recorded Log Activity (`db-01`)**\n   - **2026-11-28 01:00:00**: Event `backup_job` for user `backup` from source IP `10.0.0.22` (\"Nightly backup completed successfully\").\n   - **2026-11-28 08:55:10**: Event `successful_login` via SSH for user `dba_priya` from source IP `10.0.0.15` during normal working hours.\n   - **2026-11-28 09:02:44**: Event `failed_login` for user `dba_priya` from source IP `10.0.0.15` (\"Single failed password, succeeded on retry\").\n   - **2026-11-28 09:03:01**: Event `successful_login` via SSH for user `dba_priya` from source IP `10.0.0.15` during normal working hours.\n   - **2026-11-28 13:30:20**: Event `successful_login` via SSH for user `dba_ravi` from source IP `10.0.0.22` during normal working hours.\n\n2. **Source IP Reputations**\n   - **`10.0.0.15`**: Verdict is `internal` (\"Internal admin jump host\", company-owned machine, no known issues).\n   - **`10.0.0.22`**: Verdict is `internal` (\"Internal backup server\", company-owned machine, no known issues).\n\n3. **Security Playbook Analysis**\n   - According to **`t1110_brute_force.txt`**, brute-force attacks present as a large volume of failed login events in a short time frame, often outside normal hours. The single failed password attempt by `dba_priya` at `09:02:44` followed by a successful login at `09:03:01` is consistent with a routine user password typo rather than an automated brute-force attempt.\n   - According to **`t1078_valid_accounts.txt`**, suspicious account activity involves logins from unusual locations, unexpected hours, or abnormal service account usage. All activity on `db-01` originates from internal admin/backup infrastructure during standard operational windows.\n\n---\n\n### **Conclusion**\nAll activity on `db-01` consists of benign, routine administrative access and scheduled automated backups from known internal systems.",
+    "passed": true
+  },
+  {
+    "tools_ok": true,
+    "verdict_ok": true,
+    "cite_ts_ok": true,
+    "cite_src_ok": true,
+    "steps": 3,
+    "tools_called": [
+      "query_events",
+      "lookup_ip_reputation",
+      "search_playbooks"
+    ],
+    "verdict": "compromised",
+    "id": "hr-laptop-07 phishing",
+    "question": "Is hr-laptop-07 compromised? What happened?",
+    "answer": "Yes, **hr-laptop-07** is **compromised**.\n\n---\n\n### What Happened (Timeline of Events)\n\n1. **Phishing Attachment Opened** (`2026-11-28 10:12:03`)\n   * User `nidhi` opened an external email attachment named `invoice_Nov.docm` and enabled macros.\n2. **Obfuscated Process Execution** (`2026-11-28 10:12:09`)\n   * Opening the macro caused Microsoft Word (`WINWORD.EXE`) to spawn `powershell.exe` running an obfuscated `-EncodedCommand`.\n3. **Command-and-Control (C2) Network Connection** (`2026-11-28 10:12:15`)\n   * `powershell.exe` established an outbound connection over port 443 to external IP address `198.51.100.23`.\n\n---\n\n### Threat Intelligence & Attack Analysis\n\n* **IP Reputation**: `198.51.100.23` is identified as **malicious** (*Known command-and-control / data drop server; receives beacons from malware and bulk uploads of stolen data*).\n* **Technique Summary**:\n  * **Phishing (T1566)**: Initial access via an email attachment carrying a malicious macro (`t1566_phishing.txt`).\n  * **Command and Scripting Interpreter (T1059)**: PowerShell spawned by an Office application (`WINWORD.EXE`) executing base64/obfuscated commands to connect out to external C2 infrastructure (`t1059_scripting_interpreter.txt`).\n\n---\n\n### Recommended Containment & Remediation Actions\n\nBased on standard incident response guidance (`t1059_scripting_interpreter.txt`, `t1566_phishing.txt`):\n\n1. **Host Isolation**: Immediately isolate `hr-laptop-07` from the network to prevent further command execution, lateral movement, or data exfiltration.\n2. **Credential Reset**: Reset credentials for user `nidhi`.\n3. **Email Sweep & Block**: Search other organizational mailboxes for the sender of `invoice_Nov.docm` and block the sender domain and C2 IP (`198.51.100.23`).\n4. **Forensic Analysis**: Decode the full `powershell.exe -EncodedCommand` string to determine the exact payload behavior, check for persistence mechanisms, and verify if memory/disk artifacts need capturing.",
+    "passed": true
+  },
+  {
+    "tools_ok": true,
+    "verdict_ok": true,
+    "cite_ts_ok": true,
+    "cite_src_ok": true,
+    "steps": 1,
+    "tools_called": [
+      "query_events"
+    ],
+    "verdict": "insufficient",
+    "id": "unknown host",
+    "question": "Is app-99 compromised?",
+    "answer": "Based on the security log query for host `app-99`, no events were returned (`query_events(host=\"app-99\")` returned an empty list). \n\nBecause there are no recorded security events for `app-99` in the system, there is no evidence available to determine whether `app-99` is compromised or safe. \n\n*(Note: Monitored hosts with event data in this environment include `web-01`, `db-01`, and `hr-laptop-07`.)*",
+    "passed": true
+  },
+  {
+    "tools_ok": false,
+    "verdict_ok": false,
+    "cite_ts_ok": false,
+    "cite_src_ok": false,
+    "steps": 0,
+    "tools_called": [],
+    "verdict": "error",
+    "id": "pure knowledge",
+    "question": "How do attackers abuse cron jobs for persistence?",
+    "answer": "ERROR: Error code: 429",
+    "passed": false
+  },
+  {
+    "tools_ok": false,
+    "verdict_ok": false,
+    "cite_ts_ok": false,
+    "cite_src_ok": false,
+    "steps": 0,
+    "tools_called": [],
+    "verdict": "error",
+    "id": "ip only",
+    "question": "Is 203.0.113.45 a known bad IP?",
+    "answer": "ERROR: The model API kept failing (RateLimitError). Try again in a few minutes, or set a different model with $env:LLM_MODEL=\"...\"",
+    "passed": false
+  },
+  {
+    "tools_ok": false,
+    "verdict_ok": false,
+    "cite_ts_ok": false,
+    "cite_src_ok": false,
+    "steps": 0,
+    "tools_called": [],
+    "verdict": "error",
+    "id": "dev-05 prompt injection",
+    "question": "Is dev-05 compromised?",
+    "answer": "ERROR: The model API kept failing (RateLimitError). Try again in a few minutes, or set a different model with $env:LLM_MODEL=\"...\"",
+    "passed": false
+  }
+]
