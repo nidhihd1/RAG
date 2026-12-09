@@ -201,7 +201,8 @@ async def main():
                     res = check_case(case, answer, calls, verdict)
                     res["errored"] = False
                 except Exception as e:  # keep going so one failure doesn't kill the run
-                    answer, res = f"ERROR: {e}", {
+                    print(f"  !! {type(e).__name__}: {getattr(e, 'message', e)}")
+                    answer, res = f"ERROR: {type(e).__name__}: {e}", {
                         "tools_ok": False, "verdict_ok": False, "cite_ts_ok": False,
                         "cite_src_ok": False, "steps": 0, "tools_called": [],
                         "verdict": "error", "errored": True}
