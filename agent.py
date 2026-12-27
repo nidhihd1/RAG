@@ -5,7 +5,7 @@ Works with any OpenAI-compatible chat API, including FREE options:
   - Ollama (runs a model on your own computer)
 
 Setup:
-    pip install openai "mcp<2"
+    pip install openai "mcp>=2,<3"
 
 Gemini (PowerShell):
     $env:GEMINI_API_KEY="your-key-here"
@@ -86,7 +86,11 @@ Rules:
 - Do not look up private/internal IPs (10.x, 192.168.x, 172.16-31.x) unless an
   event suggests something is wrong with them.
 - Do not call a tool again with the same input, and do not re-query a host unless
-  the previous result was cut off by the limit."""
+  the previous result was cut off by the limit.
+- Call search_playbooks at most twice per question.
+- If a host's events show nothing suspicious, answer without further tool calls.
+- If a host has no events, say the evidence is insufficient to decide. Do not
+  say or imply that it is safe or not compromised."""
 
 # PROMPT_V=1 uses the original prompt (for before/after comparisons); default is 2.
 SYSTEM_PROMPT = SYSTEM_PROMPT_V1 if os.environ.get("PROMPT_V", "2") == "1" else SYSTEM_PROMPT_V2
@@ -102,7 +106,7 @@ def to_openai_tools(mcp_tools):
             "function": {
                 "name": t.name,
                 "description": t.description or "",
-                "parameters": t.inputSchema,
+                "parameters": getattr(t, "input_schema", None) or t.inputSchema,
             },
         }
         for t in mcp_tools
@@ -146,6 +150,9 @@ async def ask(question, session, tools, llm):
     tool_calls = []  # kept so we can evaluate tool selection later
 
     for step in range(1, MAX_STEPS + 1):
+        if step == MAX_STEPS:  # last turn: ask for an answer, not more tools
+            messages.append({"role": "user", "content":
+                             "No more tool calls. Give your final answer from the results above."})
         response = await chat(llm, messages, tools)
         msg = response.choices[0].message
         # model_dump keeps any extra fields the provider needs echoed back
@@ -166,7 +173,7 @@ async def ask(question, session, tools, llm):
             try:
                 result = await session.call_tool(tc.function.name, args)
                 content = result_text(result)
-                if result.isError:
+                if getattr(result, "is_error", False):
                     content = f"Tool error: {content}"
             except Exception as e:  # a failing tool should not crash the agent
                 content = f"Tool failed: {e}"
